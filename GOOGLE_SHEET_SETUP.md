@@ -84,3 +84,12 @@ Tip: edit either the website or the Sheet at one time, not both at the same mome
 | Changes in the Sheet don't show | Refresh the website (it also re-checks every minute and when you return to the tab). |
 
 Preview locally with VS Code **Live Server** or straight from GitHub Pages. Both work, because the Sheet is reached over the internet.
+
+## Kahwin page
+
+The kahwin page (`kahwin.html`, data in `data/kahwin.js`) keeps its data in the browser until you connect it.
+Use a **new** Google Sheet, so the tunang data stays separate:
+
+1. Create a new Google Sheet, open Extensions > Apps Script, paste the same `apps-script/Code.gs`.
+2. Add the `PASSCODE` Script Property (can be the same passcode), then Deploy > New deployment > Web app.
+3. Paste the `/exec` URL into `sheetUrl` in `data/kahwin.js` and push.

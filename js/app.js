@@ -471,7 +471,7 @@
     },
 
     async pull(first) {
-      if (locked() || this.busy || this.dirty) return;
+      if (!SHEET || locked() || this.busy || this.dirty) return;   // no Sheet: data stays in this browser
       const editing = document.activeElement && document.activeElement.matches('input') || document.querySelector('dialog[open]');
       if (!first && editing) return;              // don't yank inputs out from under someone typing
       try {

@@ -1,6 +1,8 @@
 // Shared checklist + budget engine.
 // Data model M = { budget, cats: [{ id, emoji, name, tip }], items: [{ id, cat, name, kind, harga, pax, perHead,
-// depo, depoDate, dueDate, done, note, ref }] } where kind is 'biasa' | 'pax' (food, priced per pax) | 'task'.
+// depo, depoDate, dueDate, done, note, ref, opt, pick }] } where kind is 'biasa' | 'pax' (food, priced per pax) | 'task'.
+// opt: '' = always counted; 'Pilihan' = optional, counted only when pick is ticked; any other text = a group where
+// only one item can be picked (e.g. 'Pelamin'). Patch files (Restore) add items.
 // M is cached in this browser and, when D.sheetUrl is set, loaded from / saved to a Google Sheet
 // through the Apps Script in apps-script/Code.gs (saving needs the passcode).
 // Layout: sidebar (couple, budget, overview) | moving KPI strip over a detail table for the selected category.
@@ -29,20 +31,37 @@
     const cats = D.categories.filter(c => !S.hiddenCats[c.id]).map(c => ({ ...c, ...S.catEdits[c.id] })).concat(S.cats);
     const items = [];
     cats.forEach(c => (c.items || []).filter(i => !S.hidden[i.id]).concat(S.custom[c.id] || []).forEach(i => {
-      const P = S.pay[i.id] || {}, X = S.pax[i.id] || sharedPax;
+      const P = S.pay[i.id] || i.pay || {}, X = S.pax[i.id] || (typeof i.pax === 'object' ? i.pax : sharedPax);
       const kind = i.pax ? 'pax' : (i.ref !== undefined || i.custom) ? 'biasa' : 'task';
       items.push({
         id: i.id, cat: c.id, name: i.name, kind,
         harga: kind === 'biasa' ? (S.amt[i.id] !== undefined ? S.amt[i.id] : (i.ref ?? '')) : '',
         pax: kind === 'pax' ? X.guests : '', perHead: kind === 'pax' ? X.perHead : '',
         depo: P.depo || '', depoDate: P.depoDate || '', dueDate: P.dueDate || '',
-        done: !!S.checked[i.id], note: i.note || '',
-        ref: i.pax && !i.custom ? `${P0.guests} pax × RM${P0.perHead}` : i.ref > 0 ? rm(i.ref) : ''
+        done: !!S.checked[i.id], note: i.note || '', opt: i.opt || '', pick: !!i.pick,
+        ref: i.refText || (i.pax && !i.custom ? `${X.guests} pax × RM${X.perHead}` : i.ref > 0 ? rm(i.ref) : '')
       });
     }));
-    return { budget: S.budget ?? D.budget, couple: '', date: '', theme: '', cats: cats.map(c => ({ id: c.id, emoji: c.emoji, name: c.name, tip: c.tip || '' })), items };
+    return { budget: S.budget ?? D.budget, couple: '', date: '', theme: '',
+      cats: cats.map(c => ({ id: c.id, emoji: c.emoji, name: c.name, tip: c.tip || '' })), items };
   }
   const isModel = x => x && Array.isArray(x.cats) && Array.isArray(x.items);
+
+  // A patch file ({ patch: true, cats, items, retire }) loaded through Restore ADDS to what is there instead of
+  // replacing it: categories/items whose id already exists are skipped, and ids in retire are dropped only if
+  // nobody has priced, paid or ticked them. Used for private data (vendor quotes) that must not be in the public repo.
+  const isPatch = x => x && x.patch && Array.isArray(x.items);
+  function applyPatch(m, p) {
+    let added = 0;
+    (p.cats || []).forEach(c => { if (!m.cats.some(x => x.id === c.id)) { m.cats.push(c); added++; } });
+    p.items.forEach(i => {
+      if (!m.items.some(x => x.id === i.id) && m.cats.some(c => c.id === i.cat)) { m.items.push(i); added++; }
+    });
+    const untouched = i => !num(i.harga) && !num(i.depo) && !i.done && !i.depoDate && !i.dueDate;
+    const before = m.items.length;
+    m.items = m.items.filter(i => !((p.retire || []).includes(i.id) && untouched(i)));
+    return { added, removed: before - m.items.length };
+  }
 
   let M = store.get(KEY);
   if (!isModel(M)) M = seed(store.get(OLD_KEY));
@@ -60,7 +79,8 @@
   const groups = () => M.cats.map(c => ({ ...c, list: M.items.filter(i => i.cat === c.id) }));
   const selected = () => { const G = groups(); return G.find(g => g.id === ui.sel) || G[0] || { id: '', emoji: '', name: '', list: [] }; };
   const itemById = id => M.items.find(i => i.id === id);
-  const hasCost = i => i.kind !== 'task';
+  const inPlan = i => !i.opt || !!i.pick;          // optional items count only once ticked to include
+  const hasCost = i => i.kind !== 'task' && inPlan(i);
   const cost = i => i.kind === 'pax' ? num(i.pax) * num(i.perHead) : num(i.harga);
 
   // ---------- dates & payment status ----------
@@ -78,7 +98,7 @@
   const depoPaid = i => num(i.depo) > 0 && i.depoDate && daysTo(i.depoDate) <= 0 ? num(i.depo) : 0;
   // '' | 'soon' (≤7 days) | 'overdue'; only for items not yet ticked
   const dueStatus = i => {
-    if (i.done || !i.dueDate) return '';
+    if (i.done || !i.dueDate || !inPlan(i)) return '';
     const n = daysTo(i.dueDate);
     return n < 0 ? 'overdue' : n <= 7 ? 'soon' : '';
   };
@@ -115,12 +135,14 @@
     if (i.ref) sub.push('🧵 ' + esc(i.ref));
     else if (i.kind === 'pax') sub.push('🍛 per pax');
     if (i.note) sub.push(esc(i.note));
+    const group = i.opt && i.opt !== 'Pilihan';
+    const pick = i.opt ? `<button class="pick${group ? ' radio' : ''}" data-pick="${id}" aria-pressed="${!!i.pick}" title="${group ? 'Pilih satu: ' + esc(i.opt) : 'Tick untuk masukkan dalam bajet'}">${i.pick ? '✓ Ambil' : group ? '○ Pilih' : '+ Ambil'}</button>` : '';
     const pax = i.kind === 'pax' ? `<div class="pax">
         <label><input type="number" inputmode="numeric" min="0" data-f="pax" data-id="${id}" value="${val(i.pax)}"> pax</label>
         <span>×</span>
-        <label>RM<input type="number" inputmode="decimal" min="0" step="0.5" data-f="perHead" data-id="${id}" value="${val(i.perHead)}"></label>
+        <label>RM<input type="number" inputmode="decimal" min="0" step="any" data-f="perHead" data-id="${id}" value="${val(i.perHead)}"></label>
       </div>` : '';
-    const cells = hasCost(i) ? `
+    const cells = i.kind !== 'task' ? `
         <td data-label="Harga">${i.kind === 'pax'
           ? `<b class="pax-total" data-pax-total="${id}"></b>`
           : `<label class="amt">RM<input type="number" inputmode="decimal" min="0" step="0.01" data-f="harga" data-id="${id}" value="${val(money(i.harga))}" placeholder="0"></label>`}</td>
@@ -129,9 +151,9 @@
         <td data-label="Full payment by"><input class="date" type="date" data-f="dueDate" data-id="${id}" value="${val(i.dueDate)}" aria-label="Full payment ${esc(i.name)}"></td>
         <td data-label="Status" class="st-cell"><span class="chip" data-status="${id}"></span><small data-status-note="${id}"></small></td>`
       : `<td class="na" colspan="5"><span>task</span></td>`;
-    return `<tr class="item${i.done ? ' done' : ''}${hasCost(i) ? '' : ' task'}" data-id="${id}">
+    return `<tr class="item${i.done ? ' done' : ''}${i.kind !== 'task' ? '' : ' task'}${inPlan(i) ? '' : ' off'}" data-id="${id}">
         <td class="ck"><button class="check" data-check="${id}" aria-pressed="${!!i.done}" aria-label="Tick ${esc(i.name)}">${heart}</button></td>
-        <td class="d-name"><span class="name">${esc(i.name)}</span>${sub.length ? `<span class="sub">${sub.join(' · ')}</span>` : ''}${pax}</td>
+        <td class="d-name"><span class="name">${esc(i.name)}</span>${sub.length ? `<span class="sub">${sub.join(' · ')}</span>` : ''}${pax}${pick}</td>
         ${cells}
         <td class="del-cell"><button class="del" data-del="${id}" aria-label="Buang ${esc(i.name)}">×</button></td>
       </tr>`;
@@ -368,14 +390,15 @@
 
     groups().forEach(g => {
       let ct = 0, cd = 0, cp = 0;
-      g.list.forEach(i => {
+      const inl = g.list.filter(inPlan);
+      inl.forEach(i => {
         if (i.done) cd++;
         if (!hasCost(i)) return;
         const v = cost(i);
         ct += v; cp += i.done ? v : Math.min(depoPaid(i), v);
         if (i.dueDate && !i.done && (!next || i.dueDate < next.i.dueDate)) next = { i, g };
       });
-      const n = g.list.length, pct = n ? cd / n * 100 : 0, st = worst(g.list);
+      const n = inl.length, pct = n ? cd / n * 100 : 0, st = worst(g.list);
       setAll(`[data-row-count="${g.id}"]`, `${cd}/${n}`);
       setAll(`[data-row-total="${g.id}"]`, rm(ct));
       all(`[data-row-bar="${g.id}"]`, el => { el.style.width = pct + '%'; el.closest('tr').classList.toggle('complete', n > 0 && cd === n); });
@@ -479,6 +502,9 @@
         const { data } = await this.call({ action: 'load', pass: ui.pass });
         if (isModel(data) && (data.cats.length || data.items.length)) {
           const changed = JSON.stringify(data) !== JSON.stringify(M);
+          if (data.items.some(i => !('opt' in i)) && M.items.some(i => i.opt)) {   // old Code.gs drops the option columns
+            return this.set('error', 'Script Google belum dikemas kini: paste Code.gs baru, Deploy > Manage deployments > New version.');
+          }
           M = data; store.set(KEY, M);
           if (changed || first) render();
           this.at = new Date(); this.set('saved');
@@ -535,6 +561,14 @@
       chk.setAttribute('aria-pressed', i.done);
       if (i.done) { chk.classList.remove('pop'); void chk.offsetWidth; chk.classList.add('pop'); }
       save(); totals(); return;
+    }
+    const pk = e.target.closest('[data-pick]');
+    if (pk) {
+      if (!guard()) return;
+      const i = itemById(pk.dataset.pick), on = !i.pick;
+      if (on && i.opt !== 'Pilihan') M.items.forEach(x => { if (x.opt === i.opt && x.cat === i.cat) x.pick = false; });
+      i.pick = on;
+      save(); renderDetail(); return;
     }
     const del = e.target.closest('[data-del]');
     if (del) {
@@ -677,6 +711,12 @@
         file.text().then(txt => {
           try {
             const x = JSON.parse(txt);
+            if (isPatch(x)) {                          // add items, keep everything already there
+              const r = applyPatch(M, x);
+              save(); render();
+              alert(`Dah tambah ${r.added} kategori/item${r.removed ? `, buang ${r.removed} item lama yang kosong` : ''}.`);
+              return;
+            }
             M = isModel(x) ? x : seed(x);              // older backups are converted
             save(); render();
           } catch (err) { alert('File tu tak boleh baca. Pastikan ia backup dari checklist ni.'); }

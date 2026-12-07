@@ -1,9 +1,9 @@
 /**
- * Majlis Tunang checklist  <->  this Google Sheet
+ * Majlis Tunang / Kahwin checklist  <->  this Google Sheet
  *
  * The checklist website reads and saves its data here, and only with the passcode. Tabs (created automatically the first time):
  *   Kategori : one row per category
- *   Items    : one row per item (Jumlah is a formula, Done is a checkbox)
+ *   Items    : one row per item (Jumlah is a formula, Done is a checkbox; Pilihan = option group, Ambil = included)
  *   Settings : bajet, nama pasangan, tarikh majlis, tema (kept here so they're not in the public repo)
  * You can also edit the Sheet directly; the website shows it on the next refresh.
  *
@@ -11,13 +11,14 @@
  *   1. Project Settings > Script Properties > add PASSCODE (only people who know it can save from the website).
  *      The passcode lives there, not in this file, because this file is also in the public GitHub repo.
  *   2. Deploy > New deployment > Web app > Execute as: Me, Who has access: Anyone.
- *   3. Put the Web app URL in data/tunang.js (sheetUrl).
+ *   3. Put the Web app URL in data/tunang.js or data/kahwin.js (sheetUrl).
  * After changing this code: Deploy > Manage deployments > Edit > Version: New version.
  */
 function passcode() { return PropertiesService.getScriptProperties().getProperty('PASSCODE') || ''; }
 
 const ITEM_HEAD = ['ID', 'Kategori ID', 'Kategori', 'Item', 'Jenis', 'Harga (RM)', 'Pax', 'RM / pax',
-  'Jumlah (RM)', 'Depo (RM)', 'Tarikh depo', 'Full payment by', 'Done', 'Nota', 'Thread ref'];
+  'Jumlah (RM)', 'Depo (RM)', 'Tarikh depo', 'Full payment by', 'Done', 'Nota', 'Thread ref',
+  'Pilihan', 'Ambil'];   // Pilihan: blank = always in, 'Pilihan' = tick to include, other text = pick one of that group
 const CAT_HEAD = ['ID', 'Emoji', 'Kategori', 'Tip'];
 const SET_HEAD = ['Setting', 'Value'];
 const KIND_LABEL = { biasa: 'Biasa', pax: 'Makanan', task: 'Task' };
@@ -54,10 +55,9 @@ function json(obj) {
 function tab(name, head) {
   const ss = SpreadsheetApp.getActive();
   const sh = ss.getSheetByName(name) || ss.insertSheet(name);
-  if (sh.getLastRow() === 0) {
-    sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#fce6ec');
-    sh.setFrozenRows(1);
-  }
+  // header row is always rewritten, so new columns get their names in older Sheets too
+  sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#fce6ec');
+  if (sh.getFrozenRows() !== 1) sh.setFrozenRows(1);
   return sh;
 }
 
@@ -79,6 +79,7 @@ function toIso(v) {
   if (m) return m[3] + '-' + pad(m[2]) + '-' + pad(m[1]);
   return '';
 }
+function isTrue(v) { return v === true || /^(true|y|ya|yes|1|✓)$/i.test(String(v).trim()); }
 function pad(x) { return ('0' + x).slice(-2); }
 function numOrBlank(v) { return v === '' || v === null || isNaN(Number(v)) ? '' : Number(v); }
 function newId(prefix) { return prefix + Utilities.getUuid().slice(0, 8); }
@@ -117,8 +118,9 @@ function readAll() {
       harga: kind === 'biasa' ? numOrBlank(r[5]) : '',
       pax: kind === 'pax' ? numOrBlank(r[6]) : '', perHead: kind === 'pax' ? numOrBlank(r[7]) : '',
       depo: numOrBlank(r[9]), depoDate: toIso(r[10]), dueDate: toIso(r[11]),
-      done: r[12] === true || /^(true|y|ya|yes|1|✓)$/i.test(String(r[12]).trim()),
-      note: String(r[13] || ''), ref: String(r[14] || '')
+      done: isTrue(r[12]),
+      note: String(r[13] || ''), ref: String(r[14] || ''),
+      opt: String(r[15] || '').trim(), pick: isTrue(r[16])
     });
   });
 
@@ -153,7 +155,8 @@ function writeAll(data) {
       i.kind === 'pax' ? numOrBlank(i.pax) : '', i.kind === 'pax' ? numOrBlank(i.perHead) : '',
       '=IF(E' + r + '="Makanan",N(G' + r + ')*N(H' + r + '),IF(E' + r + '="Task","",N(F' + r + ')))',
       // dates go in as yyyy-mm-dd text so the Sheet reads them in its own time zone, like typed dates
-      numOrBlank(i.depo), toIso(i.depoDate), toIso(i.dueDate), !!i.done, i.note || '', i.ref || ''
+      numOrBlank(i.depo), toIso(i.depoDate), toIso(i.dueDate), !!i.done, i.note || '', i.ref || '',
+      i.opt || '', i.opt ? !!i.pick : ''
     ];
   });
   replaceBody(is, ITEM_HEAD.length, rows);
@@ -163,6 +166,9 @@ function writeAll(data) {
     is.getRange(2, 5, n, 1).setDataValidation(SpreadsheetApp.newDataValidation()
       .requireValueInList(['Biasa', 'Makanan', 'Task'], true).build());
     is.getRange(2, 13, n, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
+    data.items.forEach(function (i, k) {
+      if (i.opt) is.getRange(k + 2, 17).setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
+    });
     is.getRange(2, 6, n, 1).setNumberFormat('#,##0.00');
     is.getRange(2, 8, n, 3).setNumberFormat('#,##0.00');
     is.getRange(2, 11, n, 2).setNumberFormat('d mmm yyyy');

@@ -10,7 +10,7 @@ window.CHECKLIST = {
   budget: 15000,
   // Use a NEW Google Sheet for kahwin (not the tunang one), same apps-script/Code.gs. Leave '' to keep data in this browser only.
   // Setup: see GOOGLE_SHEET_SETUP.md ("Kahwin page" section)
-  sheetUrl: '',
+  sheetUrl: 'https://script.google.com/macros/s/AKfycbyIxlL6rSkHk9g7jgnQqpc0ob-KlfIohpgsLtVrK-x9g4HlrRjksbjghDGN0d4XEW1kiQ/exec',
   source: 'Starting list: checklist biasa majlis kahwin Melayu. Ubah ikut kita.',
   pax: { guests: 300, perHead: 12 },
   categories: [

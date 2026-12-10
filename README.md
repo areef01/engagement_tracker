@@ -1,6 +1,6 @@
 # engagement_tracker
 
-A minimalist, pink checklist and budget tracker for Areef & Amyra's majlis tunang, and the kahwin, coming soon.
+A minimalist, pink checklist and budget tracker for a majlis tunang and kahwin (both sides), plus a month-by-month timeline.
 
 - `index.html`: landing page
 - `tunang.html`: engagement checklist

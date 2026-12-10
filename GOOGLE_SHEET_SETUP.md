@@ -9,7 +9,7 @@ Takes about 5 minutes, once.
 
 ## 1. Create the Sheet
 
-1. Go to [sheets.new](https://sheets.new) and name it e.g. **Majlis Tunang Areef & Amyra**.
+1. Go to [sheets.new](https://sheets.new) and name it e.g. **Majlis Tunang**.
 2. Leave it empty. The tabs **Kategori**, **Items** and **Settings** are created automatically.
 
 ## 2. Add the script
@@ -24,7 +24,7 @@ The passcode is what lets someone **save** from the website. Without it, people 
 
 1. In Apps Script, click ⚙️ **Project Settings** (left sidebar).
 2. Scroll to **Script Properties → Add script property**.
-3. Property: `PASSCODE`, Value: a passcode only you and Amyra know. **Save script properties**.
+3. Property: `PASSCODE`, Value: a passcode only the two of you know. **Save script properties**.
 
 > Don't write the passcode in `Code.gs` or anywhere in this repo. The repo is public.
 

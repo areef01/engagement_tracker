@@ -36,11 +36,13 @@ function doPost(e) {
   if (!passcode()) return json({ ok: false, error: 'PASSCODE belum diset dalam Script Properties' });
   if (String(body.pass || '') !== passcode()) return json({ ok: false, error: 'Passcode salah' });
   if (body.action === 'check') return json({ ok: true });
-  if (body.action === 'load') return json({ ok: true, data: readAll() });
+  // list: a second checklist in the same Sheet (e.g. 'Timeline') keeps its own tabs: 'Timeline Kategori', ...
+  const pre = body.list ? String(body.list).replace(/[^\w ]/g, '').trim() + ' ' : '';
+  if (body.action === 'load') return json({ ok: true, data: readAll(pre) });
   if (body.action === 'save') {
     const lock = LockService.getScriptLock();
     lock.waitLock(15000);
-    try { writeAll(body.data); } finally { lock.releaseLock(); }
+    try { writeAll(body.data, pre); } finally { lock.releaseLock(); }
     return json({ ok: true, savedAt: new Date().toISOString() });
   }
   return json({ ok: false, error: 'Unknown action' });
@@ -86,8 +88,9 @@ function newId(prefix) { return prefix + Utilities.getUuid().slice(0, 8); }
 
 // ---------- read: Sheet -> website ----------
 
-function readAll() {
-  const cs = tab('Kategori', CAT_HEAD), is = tab('Items', ITEM_HEAD), st = tab('Settings', SET_HEAD);
+function readAll(pre) {
+  pre = pre || '';
+  const cs = tab(pre + 'Kategori', CAT_HEAD), is = tab(pre + 'Items', ITEM_HEAD), st = tab(pre + 'Settings', SET_HEAD);
 
   // categories (rows typed straight into the Sheet get an ID written back)
   const catRows = body(cs, CAT_HEAD.length);
@@ -133,15 +136,23 @@ function readAll() {
     else if (/tema|theme/i.test(key)) theme = String(r[1] || '').trim();
   });
 
+  if (pre && (!date || !couple)) {
+    body(tab('Settings', SET_HEAD), 2).forEach(function (r) {
+      const key = String(r[0]);
+      if (!date && /tarikh|date/i.test(key)) date = toIso(r[1]);
+      else if (!couple && /nama|couple|name/i.test(key)) couple = String(r[1] || '').trim();
+    });
+  }
   if (fixed) SpreadsheetApp.flush();
   return { budget: budget, couple: couple, date: date, theme: theme, cats: cats, items: items };
 }
 
 // ---------- write: website -> Sheet ----------
 
-function writeAll(data) {
+function writeAll(data, pre) {
+  pre = pre || '';
   if (!data || !data.cats || !data.items) throw new Error('No data');
-  const cs = tab('Kategori', CAT_HEAD), is = tab('Items', ITEM_HEAD), st = tab('Settings', SET_HEAD);
+  const cs = tab(pre + 'Kategori', CAT_HEAD), is = tab(pre + 'Items', ITEM_HEAD), st = tab(pre + 'Settings', SET_HEAD);
 
   replaceBody(cs, CAT_HEAD.length, data.cats.map(function (c) { return [c.id, c.emoji, c.name, c.tip || '']; }));
 

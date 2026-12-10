@@ -282,6 +282,11 @@ h1, h2 { font-family: "Fraunces", Georgia, serif; font-weight: 500; margin: 0; }
 .pick[aria-pressed="true"] { border-style: solid; background: var(--accent); border-color: var(--accent); color: var(--card); }
 .pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .item.off .name, .item.off .sub, .item.off .amt, .item.off .pax, .item.off .date, .item.off .chip, .item.off .check { opacity: .45; }
+/* timeline mode: tasks only, progress card instead of budget */
+.d-table.tl .d-name { width: 100%; }
+.tl-card .big { margin-bottom: 2px; }
+.tl-sub { margin: 0; font-size: 13px; color: var(--muted); }
+.tl-mode .kpi-rm { font-size: 15px; white-space: nowrap; }
 .na { color: var(--muted); font-size: 12px; }
 .na span { opacity: .6; }
 .del-cell { width: 28px; text-align: right; }

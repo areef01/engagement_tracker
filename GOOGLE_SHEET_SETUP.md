@@ -93,3 +93,9 @@ Use a **new** Google Sheet, so the tunang data stays separate:
 1. Create a new Google Sheet, open Extensions > Apps Script, paste the same `apps-script/Code.gs`.
 2. Add the `PASSCODE` Script Property (can be the same passcode), then Deploy > New deployment > Web app.
 3. Paste the `/exec` URL into `sheetUrl` in `data/kahwin.js` and push.
+
+## Timeline page
+
+`timeline.html` (data in `data/timeline.js`) uses the **same** kahwin Sheet and passcode. Its ticks go to their own
+tabs (`Timeline Kategori`, `Timeline Items`, `Timeline Settings`), created on first save. Phase dates are worked out
+from the majlis date set on the Kahwin page. Needs the current `apps-script/Code.gs` (with `list` support).

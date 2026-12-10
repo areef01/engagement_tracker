@@ -10,6 +10,9 @@
   const D = window.CHECKLIST;
   const KEY = 'checklist:' + D.id + ':v2', OLD_KEY = 'checklist:' + D.id + ':v1', UI_KEY = 'checklist:' + D.id + ':ui';
   const SHEET = (D.sheetUrl || '').trim();
+  // Timeline mode (D.mode 'timeline'): categories are phases with D.categories[].months = [from, to] months before
+  // the majlis (0.25 = a week, negative = after), items are tick-only tasks, and there is no budget.
+  const TL = D.mode === 'timeline';
   const app = document.getElementById('app');
 
   const store = {
@@ -66,6 +69,7 @@
   let M = store.get(KEY);
   if (!isModel(M)) M = seed(store.get(OLD_KEY));
   const ui = Object.assign({ sel: null, pass: '' }, store.get(UI_KEY));
+  if (!ui.pass && D.passFrom) ui.pass = (store.get('checklist:' + D.passFrom + ':ui') || {}).pass || '';   // unlocked there = unlocked here
   if (!ui.sel && store.get(OLD_KEY)) ui.sel = store.get(OLD_KEY).sel || null;
 
   const canEdit = () => !SHEET || !!ui.pass;
@@ -77,7 +81,7 @@
   const saveUi = () => store.set(UI_KEY, ui);
 
   const groups = () => M.cats.map(c => ({ ...c, list: M.items.filter(i => i.cat === c.id) }));
-  const selected = () => { const G = groups(); return G.find(g => g.id === ui.sel) || G[0] || { id: '', emoji: '', name: '', list: [] }; };
+  const selected = () => { const G = groups(); return G.find(g => g.id === ui.sel) || (TL && currentPhase(G)) || G[0] || { id: '', emoji: '', name: '', list: [] }; };
   const itemById = id => M.items.find(i => i.id === id);
   const inPlan = i => !i.opt || !!i.pick;          // optional items count only once ticked to include
   const hasCost = i => i.kind !== 'task' && inPlan(i);
@@ -94,6 +98,32 @@
   const daysTo = d => { const [y, m, dd] = d.split('-').map(Number); return Math.round((new Date(y, m - 1, dd) - today()) / 864e5); };
   const countdown = d => { const n = daysTo(d); return n > 1 ? `${n} hari lagi` : n === 1 ? 'Esok! 💕' : n === 0 ? 'Hari ni! 💍' : 'Alhamdulillah, dah selamat 💕'; };
   const whenText = n => n < 0 ? `Lewat ${-n} hari` : n === 0 ? 'Hari ni' : n === 1 ? 'Esok' : `${n} hari lagi`;
+
+  // phase windows: majlis date minus N months (whole months by calendar, fractions as ~30-day parts)
+  const shift = (iso, months) => {
+    const [y, m, dd] = iso.split('-').map(Number), d = new Date(y, m - 1, dd), whole = Math.trunc(months);
+    d.setMonth(d.getMonth() - whole); d.setDate(d.getDate() - Math.round((months - whole) * 30));
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const phaseWin = g => {
+    const src = (D.categories || []).find(c => c.id === g.id);
+    if (!src || !src.months || !M.date) return null;
+    return { from: shift(M.date, src.months[0]), to: shift(M.date, src.months[1]) };
+  };
+  const mon = iso => { const [y, m] = iso.split('-').map(Number); return `${BULAN[m - 1]} '${String(y).slice(2)}`; };
+  const winText = w => w ? (w.from === w.to ? fmtD(w.from) : `${fmtD(w.from)} – ${fmtD(w.to)}`) : '';
+  // 'overdue' = window over with tasks left, 'now' = today inside the window, 'done', or ''
+  function phaseState(g) {
+    const w = phaseWin(g);
+    if (!w) return '';
+    const left = g.list.filter(i => !i.done).length;
+    if (!left && g.list.length) return 'done';
+    if (daysTo(w.to) < 0) return 'overdue';
+    return daysTo(w.from) <= 0 ? 'now' : '';
+  }
+
+  const currentPhase = G => G.find(g => phaseState(g) === 'now')
+    || G.find(g => phaseState(g) === '' && phaseWin(g) && daysTo(phaseWin(g).from) > 0);
 
   const depoPaid = i => num(i.depo) > 0 && i.depoDate && daysTo(i.depoDate) <= 0 ? num(i.depo) : 0;
   // '' | 'soon' (≤7 days) | 'overdue'; only for items not yet ticked
@@ -142,7 +172,7 @@
         <span>×</span>
         <label>RM<input type="number" inputmode="decimal" min="0" step="any" data-f="perHead" data-id="${id}" value="${val(i.perHead)}"></label>
       </div>` : '';
-    const cells = i.kind !== 'task' ? `
+    const cells = TL ? '' : i.kind !== 'task' ? `
         <td data-label="Harga">${i.kind === 'pax'
           ? `<b class="pax-total" data-pax-total="${id}"></b>`
           : `<label class="amt">RM<input type="number" inputmode="decimal" min="0" step="0.01" data-f="harga" data-id="${id}" value="${val(money(i.harga))}" placeholder="0"></label>`}</td>
@@ -169,14 +199,15 @@
         </div>
         <div class="d-stats">
           <span><small>Done</small><b data-d-count></b></span>
-          <span><small>Total</small><b data-d-total></b></span>
+          ${TL ? `<span><small>Bila</small><b>${esc(winText(phaseWin(g)) || 'Set tarikh majlis')}</b></span>`
+            : `<span><small>Total</small><b data-d-total></b></span>
           <span><small>Dah bayar</small><b data-d-paid></b></span>
-          <span><small>Belum bayar</small><b data-d-owe></b></span>
+          <span><small>Belum bayar</small><b data-d-owe></b></span>`}
         </div>
       </header>
       <div class="d-wrap">
-        <table class="d-table">
-          <thead><tr><th></th><th>Item</th><th>Harga</th><th>Depo</th><th>Tarikh depo</th><th>Full payment by</th><th>Status</th><th></th></tr></thead>
+        <table class="d-table${TL ? ' tl' : ''}">
+          <thead><tr><th></th><th>Item</th>${TL ? '' : '<th>Harga</th><th>Depo</th><th>Tarikh depo</th><th>Full payment by</th><th>Status</th>'}<th></th></tr></thead>
           <tbody>${g.list.map(rowHTML).join('')}</tbody>
         </table>
       </div>
@@ -192,7 +223,8 @@
           <p class="kicker">${locked() ? '♡ Private' : esc(D.title)}</p>
           <h1 class="couple">${couple ? coupleHTML(couple) : esc(D.title)}</h1>
           ${locked() ? `<p class="when secret">🔒 Butiran majlis dirahsiakan ♡</p>`
-            : date ? `<p class="when">${longDate(date)} <button class="edit-event" data-act="editevent" title="Tukar nama / tarikh / tema" aria-label="Tukar nama, tarikh atau tema">✎</button></p>`
+            : date ? `<p class="when">${longDate(date)}${TL ? '' : ` <button class="edit-event" data-act="editevent" title="Tukar nama / tarikh / tema" aria-label="Tukar nama, tarikh atau tema">✎</button>`}</p>`
+            : TL ? `<p class="when">Tarikh majlis belum set (set dekat page Kahwin)</p>`
             : `<p class="when"><button class="set-date" data-act="editevent">✎ Set nama &amp; tarikh majlis</button></p>`}
           ${date || theme ? `<p class="hero-pills">
             ${theme ? `<span class="pill-theme"><i></i>Tema ${esc(theme)}</span>` : ''}
@@ -261,7 +293,17 @@
         <a class="back" href="index.html">← Semua checklist</a>
         ${heroHTML()}
 
-        <section class="card budget">
+        ${TL ? `<section class="card budget tl-card">
+          <div class="budget-top">
+            <div>
+              <p class="label">Progress</p>
+              <p class="big" data-tl-done></p>
+              <p class="tl-sub" data-tl-sub></p>
+            </div>
+            <div class="ring" data-ring><span data-pct></span></div>
+          </div>
+          <button class="next-due" data-next hidden></button>
+        </section>` : `<section class="card budget">
           <div class="budget-top">
             <div>
               <p class="label">Planned <button class="help-btn" data-act="help" aria-label="Apa maksud nombor ni?" aria-expanded="false">?</button></p>
@@ -285,7 +327,7 @@
             <dt>%</dt><dd>Berapa item yang dah tick.</dd>
           </dl>
           <button class="next-due" data-next hidden></button>
-        </section>
+        </section>`}
 
         <section class="card overview">
           <div class="ov-head">
@@ -333,6 +375,7 @@
         <section class="card detail" aria-live="polite">${detailHTML(sel)}</section>
       </div>`;
     document.body.classList.toggle('readonly', !canEdit());
+    document.body.classList.toggle('tl-mode', TL);
     markSelected();
     totals();
     sync.paint();
@@ -398,14 +441,15 @@
         ct += v; cp += i.done ? v : Math.min(depoPaid(i), v);
         if (i.dueDate && !i.done && (!next || i.dueDate < next.i.dueDate)) next = { i, g };
       });
-      const n = inl.length, pct = n ? cd / n * 100 : 0, st = worst(g.list);
+      const n = inl.length, pct = n ? cd / n * 100 : 0, ps = TL ? phaseState(g) : '';
+      const st = TL ? (ps === 'overdue' ? 'overdue' : ps === 'now' ? 'soon' : '') : worst(g.list);
       setAll(`[data-row-count="${g.id}"]`, `${cd}/${n}`);
-      setAll(`[data-row-total="${g.id}"]`, rm(ct));
+      setAll(`[data-row-total="${g.id}"]`, TL ? (phaseWin(g) ? mon(phaseWin(g).from) : '') : rm(ct));
       all(`[data-row-bar="${g.id}"]`, el => { el.style.width = pct + '%'; el.closest('tr').classList.toggle('complete', n > 0 && cd === n); });
       all(`[data-row-due="${g.id}"]`, el => { el.className = 'due-dot ' + st; });
-      setAll(`[data-k-rm="${g.id}"]`, rm(ct));
+      setAll(`[data-k-rm="${g.id}"]`, TL ? (phaseWin(g) ? mon(phaseWin(g).from) : '—') : rm(ct));
       setAll(`[data-k-count="${g.id}"]`, `${cd}/${n} done`);
-      setAll(`[data-k-note="${g.id}"]`, cp ? `paid ${rm(cp)}` : '');
+      setAll(`[data-k-note="${g.id}"]`, TL ? ({ now: 'Sekarang', overdue: 'Lewat', done: '✓' }[ps] || '') : cp ? `paid ${rm(cp)}` : '');
       all(`[data-k-bar="${g.id}"]`, el => { el.style.width = pct + '%'; });
       all(`[data-k-due="${g.id}"]`, el => { el.className = 'due-dot ' + st; });
       all(`.kpi[data-sel="${g.id}"]`, el => el.classList.toggle('complete', n > 0 && cd === n));
@@ -429,9 +473,10 @@
     });
 
     setAll('[data-row-count="all"]', `${done}/${count}`);
-    setAll('[data-row-total="all"]', rm(planned));
+    setAll('[data-row-total="all"]', TL ? '' : rm(planned));
     all('[data-row-bar="all"]', el => { el.style.width = (count ? done / count * 100 : 0) + '%'; });
 
+    if (TL) { timelineCard(done, count); return; }
     const cap = num(M.budget), over = cap && planned > cap;
     setAll('[data-planned]', rm(planned));
     setAll('[data-paid]', rm(paid));
@@ -457,6 +502,29 @@
     }
   }
 
+  function timelineCard(done, count) {
+    const pct = count ? Math.round(done / count * 100) : 0, G = groups();
+    app.querySelectorAll('[data-pct]').forEach(el => { el.textContent = pct + '%'; });
+    const ring = app.querySelector('[data-ring]');
+    if (ring) { ring.style.setProperty('--p', pct); ring.title = `${done} / ${count} done`; }
+    const t = app.querySelector('[data-tl-done]'), sub = app.querySelector('[data-tl-sub]'), nd = app.querySelector('[data-next]');
+    if (t) t.textContent = `${done} / ${count}`;
+    const late = G.filter(g => phaseState(g) === 'overdue'), now = currentPhase(G);
+    if (sub) sub.textContent = !M.date ? 'Set tarikh majlis dekat page Kahwin dulu.'
+      : late.length ? `${late.length} fasa dah lepas tapi belum siap` : 'On track ♡';
+    const go = late[0] || now;
+    if (nd) {
+      nd.hidden = !go;
+      if (go) {
+        const left = go.list.filter(i => !i.done).length;
+        const lbl = late[0] ? '⚠️ Tertinggal' : phaseState(go) === 'now' ? '📍 Sekarang' : `🔜 Mula ${whenText(daysTo(phaseWin(go).from)).toLowerCase()}`;
+        nd.innerHTML = `<span>${lbl} · ${esc(winText(phaseWin(go)))}</span><b>${esc(go.name)} · ${left} lagi</b>`;
+        nd.dataset.nextCat = go.id; nd.dataset.nextItem = '';
+        nd.className = 'next-due ' + (late[0] ? 'overdue' : 'soon');
+      }
+    }
+  }
+
   // ---------- Google Sheet sync ----------
   // Load on open (and when the tab comes back into view); every edit is pushed ~0.7s later as the whole
   // model (it's small). One request at a time; if editing continues, the newest state goes next.
@@ -464,7 +532,7 @@
     state: SHEET ? 'loading' : 'local', msg: '', at: null, timer: null, busy: false, dirty: false,
 
     async call(payload) {      // always POST with the passcode; text/plain body means no CORS preflight
-      const res = await fetch(SHEET, { method: 'POST', body: JSON.stringify(payload) });
+      const res = await fetch(SHEET, { method: 'POST', body: JSON.stringify(D.list ? { ...payload, list: D.list } : payload) });
       const out = await res.json();
       if (!out.ok) throw new Error(out.error || 'Google Sheet error');
       return out;
@@ -823,6 +891,13 @@
     dlg.querySelector('[data-dlg-baki]').textContent = p && d ? `Baki lepas depo: ${rm(Math.max(p - d, 0))}` : '';
   }
   function openAddItem(catId) {
+    if (TL) {
+      const name = (prompt('Nama task baru:') || '').trim();
+      if (!name) return;
+      M.items.push({ id: newId('t'), cat: catId, name, kind: 'task', harga: '', pax: '', perHead: '', depo: '', depoDate: '',
+        dueDate: '', done: false, note: '', ref: '', opt: '', pick: false });
+      save(); renderDetail(); return;
+    }
     dlgCat = catId;
     const c = M.cats.find(x => x.id === catId);
     dlg.querySelector('[data-dlg-cat]').innerHTML = `<span class="emoji">${esc(c.emoji)}</span>${esc(c.name)}`;

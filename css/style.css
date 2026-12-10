@@ -49,7 +49,7 @@ h1, h2 { font-family: "Fraunces", Georgia, serif; font-weight: 500; margin: 0; }
 .kicker::before, .kicker::after { content: ''; width: 28px; height: 1px; background: var(--planned); }
 .hero h1 { font-size: 30px; font-style: italic; margin: 2px 0; }
 .hero h1.couple {
-  font: 400 46px/1.05 "Great Vibes", "Fraunces", cursive; font-style: normal; color: var(--accent-deep);
+  font: 400 46px/1.05 "Parisienne", "Fraunces", cursive; font-style: normal; color: var(--accent-deep);
   margin: 4px 0 2px; letter-spacing: .01em;
 }
 .couple span { color: var(--accent); font-size: .8em; }
@@ -471,7 +471,7 @@ h1, h2 { font-family: "Fraunces", Georgia, serif; font-weight: 500; margin: 0; }
   box-shadow: 0 20px 60px rgba(201, 103, 127, .22); display: flex; flex-direction: column; align-items: center; gap: 8px;
 }
 .lock-ico { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-size: 24px; background: var(--accent-soft); }
-.lock-card h2 { font: 400 40px/1.1 "Great Vibes", "Fraunces", cursive; color: var(--accent-deep); }
+.lock-card h2 { font: 400 40px/1.1 "Parisienne", "Fraunces", cursive; color: var(--accent-deep); }
 .lock-card p { margin: 0; color: var(--muted); font-size: 14px; }
 .lock-row { display: flex; gap: 8px; width: 100%; margin-top: 8px; }
 .lock-row input {

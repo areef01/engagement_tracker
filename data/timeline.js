@@ -10,6 +10,7 @@ window.CHECKLIST = {
   list: 'Timeline',
   mode: 'timeline',
   passFrom: 'kahwin',
+  inherit: true,          // names & majlis date come from the Kahwin (Pihak Perempuan) page
   title: 'Timeline Kahwin',
   tagline: 'Satu-satu, step by step. Bismillah ♡',
   budget: 0,

@@ -4,7 +4,7 @@
 // No ref prices here (not from a real post yet): fill Harga as you get quotes.
 window.CHECKLIST = {
   id: 'kahwin',
-  title: 'Majlis Kahwin',
+  title: 'Kahwin · Pihak Perempuan',
   // Names, majlis date & theme are private: they live in the Google Sheet (Settings tab) and only show after unlocking.
   tagline: 'Dengan nama Allah, kami mulakan hidup baru bersama.',
   budget: 15000,

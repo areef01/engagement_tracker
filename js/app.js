@@ -532,7 +532,7 @@
     state: SHEET ? 'loading' : 'local', msg: '', at: null, timer: null, busy: false, dirty: false,
 
     async call(payload) {      // always POST with the passcode; text/plain body means no CORS preflight
-      const res = await fetch(SHEET, { method: 'POST', body: JSON.stringify(D.list ? { ...payload, list: D.list } : payload) });
+      const res = await fetch(SHEET, { method: 'POST', body: JSON.stringify(D.list ? { ...payload, list: D.list, inherit: !!D.inherit } : payload) });
       const out = await res.json();
       if (!out.ok) throw new Error(out.error || 'Google Sheet error');
       return out;

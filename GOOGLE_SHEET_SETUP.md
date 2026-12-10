@@ -99,3 +99,10 @@ Use a **new** Google Sheet, so the tunang data stays separate:
 `timeline.html` (data in `data/timeline.js`) uses the **same** kahwin Sheet and passcode. Its ticks go to their own
 tabs (`Timeline Kategori`, `Timeline Items`, `Timeline Settings`), created on first save. Phase dates are worked out
 from the majlis date set on the Kahwin page. Needs the current `apps-script/Code.gs` (with `list` support).
+
+## Kahwin: pihak perempuan & pihak lelaki
+
+`kahwin.html` is **Pihak Perempuan** (akad nikah + majlis; original tabs `Kategori` / `Items` / `Settings`).
+`kahwin-lelaki.html` is **Pihak Lelaki** (sambut menantu): same Sheet and passcode, own tabs `Lelaki Kategori` /
+`Lelaki Items` / `Lelaki Settings`, and its own budget, names and majlis date (set with ✎ after unlocking).
+The timeline takes its dates from the Pihak Perempuan page.

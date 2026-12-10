@@ -38,7 +38,7 @@ function doPost(e) {
   if (body.action === 'check') return json({ ok: true });
   // list: a second checklist in the same Sheet (e.g. 'Timeline') keeps its own tabs: 'Timeline Kategori', ...
   const pre = body.list ? String(body.list).replace(/[^\w ]/g, '').trim() + ' ' : '';
-  if (body.action === 'load') return json({ ok: true, data: readAll(pre) });
+  if (body.action === 'load') return json({ ok: true, data: readAll(pre, !!body.inherit) });
   if (body.action === 'save') {
     const lock = LockService.getScriptLock();
     lock.waitLock(15000);
@@ -88,7 +88,7 @@ function newId(prefix) { return prefix + Utilities.getUuid().slice(0, 8); }
 
 // ---------- read: Sheet -> website ----------
 
-function readAll(pre) {
+function readAll(pre, inherit) {
   pre = pre || '';
   const cs = tab(pre + 'Kategori', CAT_HEAD), is = tab(pre + 'Items', ITEM_HEAD), st = tab(pre + 'Settings', SET_HEAD);
 
@@ -136,7 +136,7 @@ function readAll(pre) {
     else if (/tema|theme/i.test(key)) theme = String(r[1] || '').trim();
   });
 
-  if (pre && (!date || !couple)) {
+  if (pre && inherit && (!date || !couple)) {   // e.g. the timeline shows the main page's names & date
     body(tab('Settings', SET_HEAD), 2).forEach(function (r) {
       const key = String(r[0]);
       if (!date && /tarikh|date/i.test(key)) date = toIso(r[1]);
